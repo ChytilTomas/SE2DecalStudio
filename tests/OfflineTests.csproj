@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the parts that use no game types. Run: dotnet run -c Release (in this folder). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <!-- The libraries of the game itself; its path is written by the plugin's own build. -->
+  <Import Project="..\Game2Dir.local.props" />
+  <ItemGroup>
+    <GameLibrary Include="SixLabors.ImageSharp;Avalonia.Base;Avalonia.Controls;Avalonia.Headless;Avalonia.Themes.Fluent;Avalonia.Markup;Avalonia.Markup.Xaml" />
+    <Reference Include="@(GameLibrary)"><HintPath>$(Game2Dir)\%(Identity).dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="SaveSafety\**" />
+    <Compile Include="..\SurfaceFit.cs;..\SurfaceWrap.cs;..\AimSlit.cs;..\ClearShape.cs;..\ClearArea.cs;..\SurfaceDrape.cs;..\DecalLedger.cs;..\Holds.cs;..\BoxReach.cs;..\OverlapSearch.cs;..\DepthSearch.cs;..\CoverageMap.cs;..\PartSplit.cs;..\SavedCuts.cs;..\PictureSkew.cs;..\BlockWear.cs;..\DecalHistory.cs;..\PreviewAdjust.cs;..\DecalWheel.cs;..\Content\*.cs;..\Ui\*.cs" />
+    <EmbeddedResource Include="..\Assets\*.gz" LogicalName="SE2DecalStudio.Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RollForward>Major</RollForward>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);CS1685;CA1416</NoWarn>
+  </PropertyGroup>
+  <Import Project="..\..\Game2Dir.local.props" />
+  <ItemGroup>
+    <GameLibrary Include="VRage.Library;VRage.DCS;VRage.Core;VRage.Core.Game;VRage.Game;VRage.Game.Client;VRage.Physics;VRage.Render;VRage.Multiplayer;VRage.Input;VRage.Voxels;VRage.UI;VRage.UI.Shared;Game2.Simulation;Game2.Game;Game2.Client;Avalonia.Base;Avalonia.Controls;SixLabors.ImageSharp" />
+    <Reference Include="@(GameLibrary)"><HintPath>$(Game2Dir)\%(Identity).dll</HintPath><Private>false</Private></Reference>
+    <!-- All of the plugin's own code, so that what is tested is what is shipped. -->
+    <Compile Include="..\..\*.cs;..\..\Content\*.cs;..\..\Game\*.cs;..\..\Ui\*.cs;..\..\SE2Core\*.cs" LinkBase="Plugin" />
+    <Compile Include="..\BlueprintTests.cs" />
+  </ItemGroup>
+  <ItemGroup><PackageReference Include="Lib.Harmony" Version="2.3.6" /></ItemGroup>
+  <Target Name="WriteGameDir" AfterTargets="Build"><WriteLinesToFile File="$(OutDir)gamedir.txt" Lines="$(Game2Dir)" Overwrite="true" /></Target>
+</Project>
