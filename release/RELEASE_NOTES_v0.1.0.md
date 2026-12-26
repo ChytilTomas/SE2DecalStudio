@@ -1,6 +1,6 @@
 # SE2 Decal Studio 0.1.0
 
-**Make every hull your own.** The first public release: put text, logos, icons and whole liveries onto your ships, stations and vehicles in Space Engineers 2.
+**Your ship, your style.** The first public release: put text, logos, icons and whole liveries onto your ships, stations and vehicles in Space Engineers 2.
 
 ## Highlights
 

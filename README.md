@@ -1,6 +1,6 @@
 # SE2 Decal Studio
 
-*Make every hull your own.*
+*Your ship, your style.*
 
 ![One ship, many designs](docs/images/cover.png)
 
