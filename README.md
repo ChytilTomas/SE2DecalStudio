@@ -2,9 +2,11 @@
 
 *Your ship, your style.*
 
-![One ship, many designs](docs/images/cover.png)
+[![One ship, many designs: watch the teaser](docs/images/cover.png)](https://www.youtube.com/watch?v=tpJfNl35I5s)
 
-*Promo artwork: the designs were added to a game recording.*
+**[▶ Watch the teaser on YouTube](https://www.youtube.com/watch?v=tpJfNl35I5s)** (16 seconds)
+
+*Promo artwork and teaser: the designs were added to a game recording.*
 
 A plugin for Space Engineers 2: put text, logos, icons and whole liveries onto your ships, stations and vehicles. It
 works with the paint gun, in creative and survival, and is saved with your world.

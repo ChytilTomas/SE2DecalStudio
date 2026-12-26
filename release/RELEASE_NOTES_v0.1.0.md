@@ -2,6 +2,8 @@
 
 **Your ship, your style.** The first public release: put text, logos, icons and whole liveries onto your ships, stations and vehicles in Space Engineers 2.
 
+**[▶ Watch the teaser on YouTube](https://www.youtube.com/watch?v=tpJfNl35I5s)** (16 seconds)
+
 ## Highlights
 
 - **Text, PNG pictures and 7,188 icons**, placed with the paint gun and a live preview on the hull. Press `R` and choose **Decals**.
