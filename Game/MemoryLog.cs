@@ -103,7 +103,7 @@ internal static class MemoryLog
                 : "how many are on the graphics card is not known";
             var (pictures, packed) = DecalAsset.InUse;
             var (unpacked, pixels) = PictureStore.InUse;
-            Log.Write($"Memory, {when}: decals {TestDecal.Memory()} | textures {textures} registered, {Mega(bytes)} MB of files, {needed.Count} needed, {TexturePin.Count} pin(s), {LiveMasks.Targets} live mask(s); {card} | "
+            Log.Write($"Memory, {when}: decals {TestDecal.Memory()} | textures {textures} registered and {DecalTexture.Taken - textures} for the window, {Mega(bytes)} MB of files, {needed.Count} needed, {TexturePin.Count} pin(s), {LiveMasks.Targets} live mask(s); {card} | "
                       + $"pictures {pictures} packed {Mega(packed)} MB, {unpacked} unpacked {Mega(pixels * 4)} MB | cut pictures {WrapMasks.Asked} asked for, {WrapMasks.Different} made | "
                       + $"with the game's: {TextureSlots.Used} texture places, managed {Mega(GC.GetTotalMemory(false))} MB, process {Mega(Environment.WorkingSet)} MB, {GC.CollectionCount(2)} full collection(s)");
         }

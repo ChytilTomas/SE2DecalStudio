@@ -13,7 +13,7 @@ namespace SE2DecalStudio.Content;
 /// </summary>
 internal static class Dds
 {
-    /// <summary>Pixels up to which nothing is compressed: 22 MB on the graphics card. The largest there is takes 85 MB compressed, it would be 341.</summary>
+    /// <summary>Pixels up to which nothing is compressed: 22 MB on the graphics card. The largest there is takes 101 MB compressed, it would be 341.</summary>
     public const int MaxExact = 2048 * 2048;
     /// <summary>Sides of compressed pictures are multiples of this, so that the game can load them in three sizes at least.</summary>
     public const int Step = 16;
@@ -41,12 +41,12 @@ internal static class Dds
     }
 
     /// <summary>The next size from this one up that can be compressed: for 19 of 20 sizes less than 32 pixels more, never 128.</summary>
-    public static (int Width, int Height) Compressible(int width, int height, int most = Raster.MaxSide)
+    public static (int Width, int Height) Compressible(int width, int height)
     {
         (width, height) = ((width + Step - 1) / Step, (height + Step - 1) / Step);
         for (int more = 0; ; more++)
             for (int wider = 0; wider <= more; wider++)
-                if ((width + wider) * Step is var w && (height + more - wider) * Step is var h && w <= most && h <= most && CanCompress(w, h))
+                if ((width + wider) * Step is var w && (height + more - wider) * Step is var h && w <= Raster.MaxSide && h <= Raster.MaxSide && CanCompress(w, h))
                     return (w, h);
     }
 
@@ -61,11 +61,29 @@ internal static class Dds
     /// </remarks>
     public const int Border = 8;
 
+    /// <summary>A decal this large on the screen, in pixels, may be gone.</summary>
+    public const int Speck = 48;
+
     /// <summary>The size of the texture for a picture. More than the border, if it needs that, is at the right and at the bottom.</summary>
+    /// <remarks>
+    /// The further away a decal is, the smaller the step of its texture that the game loads. When it wants a smaller one than there is, it unloads the texture, and the decal is gone.
+    /// Of a compressed texture it only takes steps whose sides are multiples of 4: a size that can just be compressed has three, and a decal of 2 m was gone from 23 m on. So the sides
+    /// are such that there are steps down to a size where nobody misses it. The game goes by the shorter side of the texture and the longer one of the decal: when the last step is no longer
+    /// enough, the longer side has as many pixels on the screen as the shorter one of the texture would have in the next step.
+    /// </remarks>
     public static (int Width, int Height) Framed(int width, int height, bool compress)
     {
         (width, height) = (width + 2 * Border, height + 2 * Border);
-        return compress ? Compressible(width, height, Raster.MaxSide + 512) : (width, height);
+        if (!compress)
+            return (width, height);
+        for (int steps = 3; ; steps++)
+        {
+            int unit = 4 << (steps - 1);
+            var (wide, high) = ((width + unit - 1) / unit * unit, (height + unit - 1) / unit * unit);
+            foreach (var (w, h) in new[] { (wide, high), (wide, high + unit), (wide + unit, high), (wide + unit, high + unit) })
+                if (Math.Min(w, h) >> steps <= Speck && CanCompress(w, h))
+                    return (w, h);
+        }
     }
 
     /// <summary>What the texture covers, in fractions of a box that its picture fills.</summary>

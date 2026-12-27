@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+For Space Engineers 2 build 4.1.1.97. Worlds, blueprints and libraries of 0.1.0 work as they are.
+
+- **JPG pictures** besides PNG, also when you copy them into the library folder
+- **Add pictures:** choose many files at once. They are added in the background, and a message says how many and what could not be used
+- **Open folder:** opens your library in Windows. Pictures and folders copied there appear without opening Decal Studio again
+- **Fixed:** texts and large pictures could disappear from a short distance and only show up close. Decals that are already placed are fixed too
+- **Fixed:** a large library, or scrolling through many icons, could use up the game's room for textures ("The game has no room for more pictures")
+- **Fixed:** after switching to another program and back, the first click could hit the wrong button of Decal Studio
+- When the room for textures does run out, the message now says what to do
+
 ## 0.1.0 (first release)
 
 For Space Engineers 2 build 4.1.1.97.

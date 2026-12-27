@@ -1,7 +1,7 @@
 // What the game's own storage code does with the decal file of a world when the plugin is off, and with one in a blueprint.
 // See docs/DEVELOPMENT.md.
 // Runs VRage.Library, VRage.Core and Game2.Simulation from the installed game on an empty temporary folder. It never touches real saves
-// and does not start the game. Run after a game update: dotnet run -c Release (in this folder), or only one part of it with "-- worlds", "-- blueprints", "-- recover", "-- play", "-- placing", "-- undo", "-- survival" or "-- survival-later".
+// and does not start the game. Run after a game update: dotnet run -c Release (in this folder), or only one part of it with "-- worlds", "-- blueprints", "-- recover", "-- play", "-- placing", "-- undo", "-- survival", "-- survival-later" or "-- textures".
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -10,7 +10,7 @@ using System.Runtime.Loader;
 static class Program
 {
     // Each in a process and a folder of its own: the plugin's state is as after a start of the game.
-    static readonly string[] Parts = ["worlds", "blueprints", "recover", "play", "placing", "opening", "undo", "survival", "survival-later", "first-start"];
+    static readonly string[] Parts = ["worlds", "blueprints", "recover", "play", "placing", "opening", "undo", "survival", "survival-later", "first-start", "textures"];
 
     static int Main(string[] args)
     {
@@ -39,6 +39,7 @@ static class Program
             case "placing": BlueprintCode.Placing(root, false); break;
             case "opening": BlueprintCode.Opening(root); break;
             case "first-start": FirstStart.All(root); break;
+            case "textures": TextureSteps.All(); break;
             case "undo": BlueprintCode.Placing(root, true); break;
             case "survival": BlueprintCode.Survival(root, false); break;
             case "survival-later": BlueprintCode.Survival(root, true); break;

@@ -13,7 +13,7 @@ internal sealed class Raster
 {
     /// <summary>
     /// Limits for every decal picture. The largest decal is 10 m: with this many pixels it is as sharp as a screen with 4K can show it from 3 m on. That is 256 MB in memory
-    /// while something is made from it, and 85 MB on the graphics card, see <see cref="Dds"/>.
+    /// while something is made from it, and 101 MB on the graphics card, see <see cref="Dds"/>.
     /// </summary>
     public const int MaxSide = 8192, MaxPixels = 8192 * 8192;
 
@@ -80,10 +80,13 @@ internal sealed class Raster
 
     public byte[] ToPng() => PngFile.Of(this);
 
+    /// <summary>The size itself, or the next larger one if it cannot be used.</summary>
+    public static (int Width, int Height) SizeFor(int width, int height) => IsUsable(width, height) ? (width, height) : Dds.Compressible(width, height);
+
     /// <summary>With an empty edge if its size cannot be used otherwise.</summary>
     public static Raster From(Image<Rgba32> image)
     {
-        var (width, height) = IsUsable(image.Width, image.Height) ? (image.Width, image.Height) : Dds.Compressible(image.Width, image.Height);
+        var (width, height) = SizeFor(image.Width, image.Height);
         var pixels = new byte[width * height * 4];
         if ((width, height) == (image.Width, image.Height))
             image.CopyPixelDataTo(pixels);

@@ -55,12 +55,20 @@ internal static class WindowTests
         public void RestoreShape() => _adjust.RestoreShape();
         public void ResetSize() => _adjust.ResetSize();
         public void WriteForWindow(Raster picture) { lock (_written) _written[picture.Id] = picture; }
-        public IImage ForWindow(string id) { lock (_written) return new Picture(id, _written[id]); }
+        public IImage? ForWindow(string id) { lock (_written) return NoRoom ? null : new Picture(id, _written[id]); }
+        /// <summary>The game cannot take any more textures.</summary>
+        public bool NoRoom;
+        public int Files { get { lock (_written) return _written.Count; } }
         public IImage? Tinted(string id, uint color) { lock (_written) return CanTint ? new Picture(id, _written[id], color) : null; }
         public bool CanTint = true;
         /// <summary>Making a decal takes long.</summary>
         public bool Slow;
-        public Task<string?> BrowsePng() => Task.FromResult(Browse);
+        /// <summary>Several files at once, instead of the one.</summary>
+        public string[]? Several;
+        public string? Showed;
+        public Task<IReadOnlyList<string>> BrowsePictures() => Task.FromResult<IReadOnlyList<string>>(Several ?? (Browse is { } one ? [one] : []));
+        public void ShowFolder(string path) => Showed = path;
+        public bool InFront { get; set; } = true;
         public void Close(bool place) => Closed = place;
         public bool Editing { get; set; }
         public void Log(string text) => Logged.Add(text);
@@ -438,7 +446,7 @@ internal static class WindowTests
             var pixels = new byte[40 * 30 * 4];
             for (int i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 3]) = ((byte)color, (byte)(i / 40), 255);
             File.WriteAllBytes(host.Browse = Path.Combine(temp, name + ".png"), new Raster(40, 30, pixels).ToPng());
-            Click(Button("Add picture"));
+            Click(Button("Add pictures"));
         }
         if (part == 2)
             goto Saved;
@@ -488,10 +496,63 @@ internal static class WindowTests
         check("window: Escape closes the question first", view.Escape() && !view.Escape() && host.Library.All().Count == 3);
         Click(Button("Delete")); Click(All<PushButton>().Last()); Frames(20);
         check("window: delete asks, then deletes", host.Library.All().Count == 2 && host.Library.All("zna").Count == 0);
-        host.Browse = Path.Combine(temp, "missing.png"); Click(Button("Add picture"));
+        host.Browse = Path.Combine(temp, "missing.png"); Click(Button("Add pictures"));
         check("window: a file that cannot be used gives a reason", Has("The file does not exist."));
         Type(Search(), ""); Click(Tile("red"));
         check("window: and the reason goes away", !Has("The file does not exist."));
+
+        // Several at once
+        string[] Files(string name, int count) => Enumerable.Range(1, count).Select(i =>
+        {
+            var pixels = new byte[60 * 40 * 4];
+            for (int p = 0; p < pixels.Length; p += 4) (pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]) = ((byte)(i * 25), (byte)(p / 60), (byte)(name[0] * 3), 255);
+            string path = Path.Combine(temp, $"{name}{i}.png");
+            File.WriteAllBytes(path, new Raster(60, 40, pixels).ToPng());
+            return path;
+        }).ToArray();
+        void Until(Func<bool> done) { for (int i = 0; i < 200 && !done(); i++) Frames(2); }
+        string shownBefore = host.Shown!.Content.Name;
+        Type(Search(), "red");
+        host.Several = Files("nose", 5); Click(Button("Add pictures")); Until(() => state.Adding == null); Frames();
+        check("window: several pictures are added and shown, the chosen one stays", host.Library.All("nose").Count == 5 && Tile("nose1") != null && Tile("nose5") != null && Has("5 pictures added.")
+            && Search().Text == "" && host.Shown!.Content.Name == shownBefore);
+        Draw("several");
+        Type(Search(), "nose3"); Click(Tile("nose3"));
+        check("window: one of them is chosen, the message is gone", host.Shown!.Content.Name == "nose3.png" && !Has("5 pictures added."));
+        Type(Search(), "");
+        host.Several = [.. Files("wing", 1), Path.Combine(temp, "missing.png")]; Click(Button("Add pictures")); Until(() => state.Adding == null); Frames();
+        check("window: it says which one was not added, and why", host.Library.All("wing").Count == 1 && Has("1 of 2 not added: missing.png: The file does not exist."));
+        window.Close(); state.Add(host.Library, Files("tail", 6)); state.Adding!.Work.Wait(); Open(); Until(() => state.Adding == null); Frames();
+        check("window: closed meanwhile it goes on, and says so when it is open again", host.Library.All("tail").Count == 6 && Has("6 pictures added.") && Button("Add pictures").IsEnabled);
+        host.Several = []; Click(Button("Add pictures"));
+        check("window: nothing chosen, nothing happens", state.Adding == null && host.Library.All().Count == 14);
+
+        // The folder in Windows
+        Slowly(); DoubleClick(Tile("Moje")); Click(Button("Open folder")); Until(() => host.Showed != null);
+        check("window: Open folder opens the one that is shown", host.Showed == Path.Combine(temp, "WindowLibrary1", "Moje") && Directory.Exists(host.Showed));
+        {
+            // The folder is in front now. Clicks that bring the game back come where the mouse was before: on "Open folder".
+            string there = host.Showed!;
+            Point old = Middle(Button("Open folder"));
+            void ClickOld() { window.MouseDown(old, MouseButton.Left); window.MouseUp(old, MouseButton.Left); window.MouseMove(old); Frames(20); }
+            host.Showed = null;
+            ClickOld();
+            check("window: a second click without moving the mouse opens it again", host.Showed == there);
+            (host.InFront, host.Showed) = (false, null);
+            Frames(2);
+            host.InFront = true;
+            ClickOld(); ClickOld();
+            check("window: but not when another program was in front in between", host.Showed == null);
+            Click(Button("Text"));
+            check("window: once the mouse has moved everything can be clicked", state.Tab == StudioTab.Text);
+            Click(Button("Library")); Click(Button("Open folder")); Until(() => host.Showed != null);
+            check("window: ... Open folder too", host.Showed == Path.GetDirectoryName(there));       // the library is at the chosen picture again
+        }
+        Frames(130);
+        File.Copy(Files("copied", 1)[0], Path.Combine(host.Showed!, "copied.png")); Until(() => All<TextBlock>().Any(t => t.Text == "copied"));
+        check("window: a picture copied there in Windows appears by itself", Has("copied"));
+        File.Delete(Path.Combine(host.Showed!, "copied.png")); Until(() => !Has("copied"));
+        check("window: and goes when it is deleted there", !Has("copied") && host.Logged.All(l => !l.Contains("error")));
 
         window.Close();
         return;
@@ -604,6 +665,19 @@ internal static class WindowTests
             check("window: ... and its text can be changed", host.Shown!.Content.Text!.Text == "R-77" && !ReferenceEquals(host.Shown.Content.Asset, made.Content.Asset));
             host.Editing = false;
         }
+
+        // The small pictures share files. When the game cannot take any more, the window works without them.
+        {
+            Click(Button("Icon")); Frames(60);
+            int icons = All<Image>().Count(i => i.Source is SheetImage), files = All<Image>().Select(i => i.Source).OfType<SheetImage>().Select(i => i.Sheet).OfType<Picture>().Select(p => p.Id).Distinct().Count();
+            check($"window: {icons} icons from {files} files", icons > 60 && files is > 0 and <= 12);
+            host.NoRoom = true;
+            Open();
+            check("window: opens and works also when the game cannot take any more pictures", !All<Image>().Any(i => i.Source is SheetImage) && Button("Library").IsEnabled);
+            Click(Button("Library")); Click(Tile("red"));
+            check("window: ... a picture can still be chosen", host.Shown!.Content.Name == "red.png");
+            host.NoRoom = false;
+        }
         check($"window: no unexpected errors ({string.Join(" | ", host.Logged)})", !host.Logged.Any(l => l.Contains("error:")));
         window.Close();
     }
@@ -676,6 +750,7 @@ internal static class WindowTests
                 Border b => new { back = Color(b.Background), line = Color(b.BorderBrush), thick = b.BorderThickness.Left },
                 TextPresenter t => new { text = t.Text, size = t.FontSize, color = Color(t.Foreground) },
                 TextBlock t => new { text = t.Text, size = t.FontSize, color = Color(t.Foreground), center = t.TextAlignment == TextAlignment.Center },
+                Image { Source: SheetImage { Sheet: Picture p, Part: var part } } => new { image = Save(new Picture($"{p.Id}-{part.X}-{part.Y}", Cropped(p.Raster, part))), tint = (string?)null },
                 Image { Source: Picture p } => new { image = Save(p), tint = p.Tint is { } t ? $"#{t & 0xFFFFFF:X6}{t >> 24:X2}" : null },
                 Thumb => new { back = "#6FD0FFFF" },
                 _ => null,
@@ -684,6 +759,13 @@ internal static class WindowTests
                 items.Add(new { x = box.X, y = box.Y, w = box.Width, h = box.Height, cx = clip.X, cy = clip.Y, cr = clip.Right, cb = clip.Bottom, opacity, item });
             foreach (Visual child in v.GetVisualChildren())
                 Visit(child, clip, opacity);
+        }
+        static Raster Cropped(Raster from, Texels part)
+        {
+            var pixels = new byte[part.Width * part.Height * 4];
+            for (int y = 0; y < part.Height; y++)
+                from.Pixels.AsSpan(((part.Y + y) * from.Width + part.X) * 4, part.Width * 4).CopyTo(pixels.AsSpan(y * part.Width * 4));
+            return new Raster(part.Width, part.Height, pixels);
         }
         string Save(Picture p) { string file = Path.Combine(path, p.Id + ".png"); File.WriteAllBytes(file, p.Raster.ToPng()); return file; }
         Visit(window, new Rect(window.Bounds.Size), 1);

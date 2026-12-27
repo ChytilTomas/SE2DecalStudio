@@ -28,7 +28,7 @@ internal sealed record ContentRequest
     public (float Width, float Height)? Size { get; init; }
     /// <summary>For text and icons: find the <see cref="Scale"/> that belongs to <see cref="Size"/>.</summary>
     public bool Fit { get; init; }
-    /// <summary>A PNG anywhere, or a <see cref="SavedDesign"/> in the library.</summary>
+    /// <summary>A PNG or JPG anywhere, or a <see cref="SavedDesign"/> in the library.</summary>
     public string? ImagePath { get; init; }
     /// <summary>For text and icons that are drawn again: where in the library they came from.</summary>
     public string? LibraryPath { get; init; }
@@ -130,7 +130,7 @@ internal static class ContentBuilder
         {
             string path = (request.ImagePath ?? "").Trim().Trim('"');
             if (path.Length == 0)
-                throw new ContentException("Choose a PNG file.");
+                throw new ContentException("Choose a PNG or JPG file.");
             (picture, byte[] png, note) = ImageImport.Read(path);
             var (width, height) = NaturalSize(picture.Width, picture.Height);
             content = new DecalContent(ContentKind.Image, DecalAsset.Of(picture, png), null, Path.GetFileName(path), width, height);

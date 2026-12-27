@@ -6,7 +6,7 @@ using SE2Core;
 namespace SE2DecalStudio;
 
 /// <summary>
-/// SE2 Decal Studio - "Make every hull your own." Player-defined surface graphics on grids.
+/// SE2 Decal Studio - "Your ship, your style." Player-defined surface graphics on grids.
 ///
 /// The paint gun's R wheel has a decal mode (Game\DecalMode.cs). It opens the window for text and pictures
 /// (Game\DecalWindow.cs, made ready by Content\ in the background) and shows a live preview on the grid surface under the

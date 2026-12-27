@@ -720,7 +720,7 @@ static partial class BlueprintCode
         DecalTexture.Write(PicturePieces.Source(whole, 1));
         var (id, area) = WrapMasks.Write(whole, new CoverageMap<string>((_, _) => ("a", 0), []).Cuts(0, false), true, null, PicturePieces.Plan(2560, 2560, [(PicturePieces.All, null)], PicturePieces.Budget(2560 * 2560))[0], TextureUse.Worn);
         PictureArea around = Dds.Around(2560, 2560, true), exact = Dds.Around(2560, 2560, false);
-        Is("a repaired large picture keeps its place and size", $"{(id == whole.Id ? "same file" : "another file")}, {(area.Equals(around) || Math.Abs(area.Size.Y - around.Size.Y) + Math.Abs(area.Middle.Y - around.Middle.Y) < 1e-5 ? "its border" : "ANOTHER BORDER")}, would differ by {(int)MathF.Round(Math.Abs(around.Size.Y - exact.Size.Y) * 1000)} of 1000", "same file, its border, would differ by 19 of 1000");
+        Is("a repaired large picture keeps its place and size", $"{(id == whole.Id ? "same file" : "another file")}, {(area.Equals(around) || Math.Abs(area.Size.Y - around.Size.Y) + Math.Abs(area.Middle.Y - around.Middle.Y) < 1e-5 ? "its border" : "ANOTHER BORDER")}, would differ by {(int)MathF.Round(Math.Abs(around.Size.Y - exact.Size.Y) * 1000)} of 1000", "same file, its border, would differ by 44 of 1000");
     }
 
     /// <summary>What the game remembers after blocks were added.</summary>

@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <!-- The one place for the version: package.ps1 and the log read it from here. -->
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>SE2 Decal Studio</Product>
     <Description>Text, pictures, icons and liveries on the hulls of Space Engineers 2</Description>
     <Copyright>Copyright (c) 2026 Tomáš Chytil, MIT licence</Copyright>

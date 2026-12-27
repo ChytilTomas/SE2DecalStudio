@@ -20,8 +20,13 @@ internal sealed class StudioState(Action<Raster> write, Action<string> log)
     public PreparedContent? Imported;
     /// <summary>The library folder that is open, or null.</summary>
     public string? Folder;
+    /// <summary>Pictures that are being added, or were and the player was not told yet.</summary>
+    public PictureImport? Adding;
     public bool KeepShape = true;
     public readonly PictureCache Pictures = new(write, log);
+
+    /// <summary>Adds pictures to the open folder of the library.</summary>
+    public void Add(PictureLibrary library, IReadOnlyList<string> paths) => Adding = new PictureImport(library, paths, Folder, log);
 
     /// <summary>The text or icon being edited was changed outside the window. One from the library is not being edited.</summary>
     public void Changed(ContentRequest request)

@@ -5,8 +5,9 @@ namespace SE2DecalStudio.Content;
 /// <summary>The Windows "open file" window. The game has none of its own.</summary>
 internal static unsafe partial class FileDialog
 {
-    private const int MaxPath = 4096;
-    private const int HideReadOnly = 0x4, NoChangeDir = 0x8, PathMustExist = 0x800, FileMustExist = 0x1000, Explorer = 0x80000;
+    private const int Room = 1 << 18;       // characters, for the names of all chosen files: some thousands
+    private const int HideReadOnly = 0x4, NoChangeDir = 0x8, PathMustExist = 0x800, FileMustExist = 0x1000, Several = 0x200, Explorer = 0x80000;
+    private const int TooManyNames = 0x3003;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct OpenFileName
@@ -36,11 +37,11 @@ internal static unsafe partial class FileDialog
     [LibraryImport("comdlg32.dll")]
     private static partial int CommDlgExtendedError();
 
-    /// <summary>Shows it on a thread of its own, so the game keeps running. Null if the player cancels.</summary>
+    /// <summary>Shows it on a thread of its own, so the game keeps running. Nothing if the player cancels.</summary>
     /// <param name="owner">The game's window: the dialog stays in front of it.</param>
-    public static Task<string?> OpenPng(nint owner)
+    public static Task<IReadOnlyList<string>> OpenPictures(nint owner)
     {
-        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try { done.SetResult(Show(owner)); }
@@ -51,20 +52,28 @@ internal static unsafe partial class FileDialog
         return done.Task;
     }
 
-    private static string? Show(nint owner)
+    private static IReadOnlyList<string> Show(nint owner)
     {
-        var file = new char[MaxPath];
-        fixed (char* path = file, filter = "PNG pictures (*.png)\0*.png\0\0", title = "Choose a picture for the decal")
+        var file = new char[Room];
+        fixed (char* path = file, filter = "Pictures (*.png, *.jpg)\0*.png;*.jpg;*.jpeg;*.jfif\0\0", title = "Choose one or more pictures")
         {
             var dialog = new OpenFileName
             {
-                StructSize = sizeof(OpenFileName), Owner = owner, Filter = filter, FilterIndex = 1, File = path, MaxFile = MaxPath,
-                Title = title, Flags = HideReadOnly | NoChangeDir | PathMustExist | FileMustExist | Explorer,
+                StructSize = sizeof(OpenFileName), Owner = owner, Filter = filter, FilterIndex = 1, File = path, MaxFile = Room,
+                Title = title, Flags = HideReadOnly | NoChangeDir | PathMustExist | FileMustExist | Several | Explorer,
             };
             if (GetOpenFileName(ref dialog))
-                return new string(path);
+                return Chosen(file);
         }
         int error = CommDlgExtendedError();
-        return error == 0 ? null : throw new ContentException($"The file window could not be opened (error {error}). Paste the path instead.");
+        return error == 0 ? [] : error == TooManyNames ? throw new ContentException("Too many pictures at once. Choose fewer, or copy them with Open folder.") : throw new ContentException($"The file window could not be opened (error {error}). Copy the pictures with Open folder instead.");
+    }
+
+    /// <summary>What Windows leaves: the path of one file, or the folder and then the names of several, each with a zero after it and one more at the end.</summary>
+    internal static IReadOnlyList<string> Chosen(ReadOnlySpan<char> text)
+    {
+        int end = text.IndexOf("\0\0");
+        string[] parts = new string(end < 0 ? text : text[..end]).Split('\0');
+        return parts is [var only] ? only.Length == 0 ? [] : [only] : parts.Skip(1).Select(name => Path.Combine(parts[0], name)).ToList();
     }
 }

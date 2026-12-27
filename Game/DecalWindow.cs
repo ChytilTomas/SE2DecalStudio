@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,7 +16,7 @@ using Keen.VRage.UI.Shared.Controls.BeveledBorder;
 using SE2Core;
 using SE2DecalStudio.Content;
 using SE2DecalStudio.Ui;
-using PngDialog = SE2DecalStudio.Content.FileDialog;
+using PictureDialog = SE2DecalStudio.Content.FileDialog;
 
 namespace SE2DecalStudio.Game;
 
@@ -193,9 +195,16 @@ internal sealed class DecalWindow : ScreenView
         public void RestoreShape() => DecalPreview.RestoreShape();
         public void ResetSize() => DecalPreview.ResetSize();
         public void WriteForWindow(Raster picture) => DecalTexture.WriteForWindow(picture);
-        public IImage ForWindow(string id) => DecalTexture.ForWindow(id);
+        public IImage? ForWindow(string id) => DecalTexture.ForWindow(id);
         public IImage? Tinted(string id, uint color) => Tint.Of(id, color);
-        public Task<string?> BrowsePng() => PngDialog.OpenPng(Singleton<VRageCore>.Instance.Engine.Single<IPlatformWindows>().Window.WindowHandle);
+        public Task<IReadOnlyList<string>> BrowsePictures() => PictureDialog.OpenPictures(Singleton<VRageCore>.Instance.Engine.Single<IPlatformWindows>().Window.WindowHandle);
+        public bool InFront => Singleton<VRageCore>.Instance.Engine.Single<IPlatformWindows>().Window.IsActive;
+        public void ShowFolder(string path)
+        {
+            // With the separator Windows cannot take it for a program of that name.
+            try { Process.Start(new ProcessStartInfo(Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException) { throw new ContentException("The folder could not be opened.", ex); }
+        }
         public bool CanRecover => !Editing && Hooks.SaveFeature.On && WorldStore.CanRecover;       // it could take away the very decal
         public bool RecoverOffered => !Editing && WorldStore.Offered;
         public RecoveryView? Recovery => WorldStore.Recovery;

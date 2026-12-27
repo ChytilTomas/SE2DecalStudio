@@ -11,7 +11,7 @@
 A plugin for Space Engineers 2: put text, logos, icons and whole liveries onto your ships, stations and vehicles. It
 works with the paint gun, in creative and survival, and is saved with your world.
 
-**Version 0.1.0, first release. Made for and tested with Space Engineers 2 build 4.1.1.97 (Steam, Windows).
+**Version 0.1.1. Made for and tested with Space Engineers 2 build 4.1.1.97 (Steam, Windows).
 Single-player only: multiplayer is not supported.**
 
 ## In the game
@@ -34,7 +34,7 @@ or checked by anyone. Only run it if you trust where you got it, and **back up t
 
 ## Install
 
-1. Download `DecalStudio_v0.1.0.zip` from this project's Releases on GitHub.
+1. Download `DecalStudio_v0.1.1.zip` from this project's Releases on GitHub.
    Extract the whole ZIP into a new folder, for example `C:\Games\DecalStudio`. Not into the folder of the game.
 2. Start Steam, then double-click `launch.cmd`. It finds the game and starts it with Decal Studio.
 3. In a world, take the **paint gun** and press **R**. If there is **Decals** on the wheel, it works.
@@ -54,7 +54,7 @@ start with a `-plugins:` path that is not there any more.
 ## First decal
 
 1. Paint gun, **R** > **Decals**. Decal Studio opens the first time.
-2. Type a text, pick an icon, or add a PNG picture, then press **Place**.
+2. Type a text, pick an icon, or add a PNG or JPG picture, then press **Place**.
 3. Aim at a ship. **Mouse wheel** changes the size, **Shift + wheel** turns it, **left click** places it.
 4. **R** opens the decal menu: colors, alignment, wrapping around edges, removing all.
 5. Hold **Shift** and aim at a decal: **left click** removes it, **right click** copies it, **middle click** edits it.
@@ -64,7 +64,7 @@ All keys, settings and troubleshooting: **[MANUAL.md](MANUAL.md)**.
 
 ## What it can do
 
-- **Text**, **PNG pictures** with transparency up to 8192 x 8192, and **7,188 icons**, in any color
+- **Text**, **PNG and JPG pictures** up to 8192 x 8192 (PNG with transparency), and **7,188 icons**, in any color
 - **Live preview** on the hull, with size, rotation and fine tuning
 - **Flat** or **wrapped** around edges and corners; screens and lamps stay free
 - **Edit, copy, remove**, 100 steps of undo and redo, choosing between overlapping decals

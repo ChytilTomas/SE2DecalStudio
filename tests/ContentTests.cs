@@ -127,6 +127,7 @@ internal static class ContentTests
             using (var image = new Image<Rgba32>(20, 20)) image.SaveAsJpeg(jpeg);
             check("png: a JPEG with the wrong name", Refused(() => ImageImport.Decode(jpeg.ToArray(), out _)) is { } m && m.Contains("not a PNG"));
         }
+        Jpgs(check, folder);
         // Cut off or changed anywhere: a reason or a picture, never another exception.
         var random = new Random(4);
         bool calm = true, cutRefused = true;
@@ -426,6 +427,133 @@ internal static class ContentTests
             && Vector3.Dot(DecalUp.OfGridNear(roof, At(180), ahead), ahead) < -0.99f);
     }
 
+    private static void Jpgs(Action<string, bool> check, string folder)
+    {
+        // Left half red, right half blue; upright, if the camera says so.
+        byte[] Jpg(int width, int height, ushort turned)
+        {
+            using var image = new Image<Rgba32>(width, height);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    image[x, y] = x < width / 2 ? new Rgba32(220, 20, 20) : new Rgba32(20, 20, 220);
+            image.Metadata.ExifProfile = new();
+            image.Metadata.ExifProfile.SetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.Orientation, turned);
+            using var file = new MemoryStream();
+            image.SaveAsJpeg(file, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 95 });
+            return file.ToArray();
+        }
+        string Put(string at, byte[] file) { Directory.CreateDirectory(Path.GetDirectoryName(at)!); File.WriteAllBytes(at, file); return at; }
+        static bool Near(Raster r, int x, int y, int red, int blue)
+        {
+            int at = (y * r.Width + x) * 4;
+            return Math.Abs(r.Pixels[at] - red) < 12 && Math.Abs(r.Pixels[at + 2] - blue) < 12 && r.Pixels[at + 3] == 255;
+        }
+        string flat = Put(Path.Combine(folder, "flat.jpg"), Jpg(320, 200, 1));
+        var (picture, png, note) = ImageImport.Read(flat);
+        check("jpg: size and colours, nothing is transparent", (picture.Width, picture.Height, note) == (320, 200, null) && Near(picture, 40, 100, 220, 20) && Near(picture, 280, 100, 20, 220));
+        check("jpg: it is stored as a PNG, exactly as shown", PngFile.SizeOf(png) == (320, 200) && DecalAsset.Restore(picture.Id, png).Picture.Id == picture.Id);
+        Raster upright = ImageImport.Load(Put(Path.Combine(folder, "phone.JPEG"), Jpg(320, 200, 6)), out _);
+        check("jpg: a photo taken upright stands upright", (upright.Width, upright.Height) == (200, 320) && Near(upright, 100, 40, 220, 20) && Near(upright, 100, 280, 20, 220));
+        check("jpg: also one that is called PNG", ImageImport.Load(Put(Path.Combine(folder, "wrong.png"), Jpg(320, 200, 1)), out _).Id == picture.Id);
+        check("jpg: a text file with that name", Refused(() => ImageImport.Load(Put(Path.Combine(folder, "text.jpg"), "no picture"u8.ToArray()), out _)) is { } m && m.Contains("PNG or JPG"));
+        var random = new Random(8);
+        bool calm = true;
+        byte[] good = Jpg(64, 48, 6);
+        for (int i = 0; i < 300; i++)
+        {
+            byte[] bad = i % 3 == 0 ? good[..random.Next(good.Length)] : (byte[])good.Clone();
+            for (int k = 0; k < 6 && bad.Length > 0; k++) bad[random.Next(bad.Length)] = (byte)random.Next(256);
+            string at = Put(Path.Combine(folder, "bad.jpg"), bad);
+            try { ImageImport.Read(at); }
+            catch (ContentException) { }
+            catch (Exception ex) { calm = false; Console.WriteLine(ex); }
+            ImageImport.CanBe(at, 64, 48);
+        }
+        check("jpg: 300 damaged ones give a reason or a picture", calm);
+
+        var library = new PictureLibrary(Path.Combine(folder, "JpgLibrary"), _ => { });
+        string kept = library.Add(flat, png);
+        check("jpg: Add pictures keeps it", library.All() is [{ Name: "flat" }] && ImageImport.Load(kept, out _).Id == picture.Id && library.Add(flat, ImageImport.Read(flat).Png) == kept);
+        foreach (var (name, side) in new[] { ("copied.jpg", 6), ("one.jpeg", 1), ("browser.JFIF", 1) })
+            Put(Path.Combine(folder, "JpgLibrary", name), Jpg(name == "copied.jpg" ? 640 : 128, 96, (ushort)side));
+        Put(Path.Combine(folder, "JpgLibrary", "notes.txt"), "x"u8.ToArray());
+        check("jpg: files copied into the library folder appear", library.All().Select(p => p.Name).Order().SequenceEqual(["browser", "copied", "flat", "one"]));
+        string outside = Put(Path.Combine(folder, "elsewhere.jpg"), Jpg(640, 96, 6));
+        check("jpg: one that was copied there is not added again", library.Add(outside, ImageImport.Read(outside).Png) == Path.Combine(folder, "JpgLibrary", "copied.jpg") && library.All().Count == 4);
+        check("jpg: its small picture and another name", SavedDesign.Thumbnail(Path.Combine(folder, "JpgLibrary", "copied.jpg"), 180, 120) is { Width: < 30, Height: 120 }
+            && library.Rename(Path.Combine(folder, "JpgLibrary", "copied.jpg"), "photo") is var renamed && Path.GetFileName(renamed) == "photo.jpg");
+
+        // A photo of 12 megapixels.
+        var noise = new Random(3);
+        using var photo = new Image<Rgba32>(4000, 3000);
+        for (int y = 0; y < 3000; y++)
+            for (int x = 0; x < 4000; x++)
+                photo[x, y] = new Rgba32((byte)(x / 16 + noise.Next(12)), (byte)(y / 12 + noise.Next(12)), (byte)((x + y) / 28));
+        string big = Path.Combine(folder, "photo.jpg");
+        photo.SaveAsJpeg(big);
+        long started = Environment.TickCount64;
+        var (large, largePng, _) = ImageImport.Read(big);
+        check($"jpg: a photo of 12 megapixels, {new FileInfo(big).Length >> 10} KB, is stored as {large.Width} x {large.Height}, {largePng.Length >> 10} KB in {Environment.TickCount64 - started} ms", (large.Width, large.Height) == Raster.SizeFor(4000, 3000) && largePng.Length < ImageImport.MaxStored);
+    }
+
+    private static void AddingSeveral(Action<string, bool> check, string temp)
+    {
+        check("choosing: what Windows gives for one file, several and none", FileDialog.Chosen("C:\\a b\\c.png\0\0\0") is ["C:\\a b\\c.png"]
+            && FileDialog.Chosen("C:\\a\0x.png\0y z.png\0\0old") is ["C:\\a\\x.png", "C:\\a\\y z.png"] && FileDialog.Chosen("D:\\\0x.png\0y.png\0\0") is ["D:\\x.png", "D:\\y.png"]
+            && FileDialog.Chosen("\0\0\0").Count == 0);
+
+        string root = Path.Combine(temp, "Many"), from = Path.Combine(temp, "ManyFrom");
+        Directory.CreateDirectory(from);
+        var library = new PictureLibrary(root, _ => { });
+        string File_(string name, uint color, int side = 64)
+        {
+            string path = Path.Combine(from, name);
+            File.WriteAllBytes(path, Plain(side, side, (_, _) => color).ToPng());
+            return path;
+        }
+        var log = new List<string>();
+        PictureImport Add(IReadOnlyList<string> paths, string? folder)
+        {
+            var import = new PictureImport(library, paths, folder, l => { lock (log) log.Add(l); });
+            import.Work.Wait();
+            return import;
+        }
+        library.CreateFolder("Znaky");
+        string a = File_("a.png", 0xFF0000FF), b = File_("b.png", 0x00FF00FF), c = File_("c.png", 0x0000FFFF), twin = File_("twin.png", 0xFF0000FF), bad = Path.Combine(from, "bad.png");
+        File.WriteAllText(bad, "no picture");
+        PictureImport three = Add([b, c, a], "Znaky");
+        check("several: all are in the open folder, in order", library.Pictures("Znaky").Select(p => p.Name).SequenceEqual(["a", "b", "c"]) && three is { Running: false, Done: 3 } && three.Result() == ("3 pictures added.", false));
+        check("several: the same pictures again stay once", Add([a, b, twin], null).Result() == ("0 pictures added. 3 already in the library.", false) && library.All().Count == 3);
+        string d = File_("d.png", 0xFF00FFFF);
+        PictureImport mixed = Add([bad, d, Path.Combine(from, "missing.png")], null);
+        check($"several: one that is broken or gone does not stop the others ({mixed.Result().Text})", library.All("d").Count == 1 && mixed.Result().Problem && mixed.Result().Text.StartsWith("2 of 3 not added:")
+            && mixed.Result().Text.Contains("bad.png") && log.Any(l => l.Contains("missing.png")));
+        check("several: the same picture twice in one go is kept once", Add([File_("e.png", 0x123456FF), File_("f.png", 0x123456FF)], null).Result().Text == "1 picture added. 1 already in the library.");
+        Add([File_("g.png", 0x223456FF)], "Smazaná");
+        check("several: a folder that is gone does not come back", library.All("g").Count == 1 && library.Folders() is ["Znaky"]);
+
+        // Copied into it by Windows while something else is added.
+        using (var copying = new FileStream(Path.Combine(root, "copying.png"), FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            copying.SetLength(File.ReadAllBytes(d).Length);
+            check("several: a file that is still being copied into the library does not stop it", Add([File_("h.png", 0x323456FF)], null).Result().Text == "1 picture added.");
+        }
+        int seen = library.Look();
+        check("outside: nothing changed", library.Look() == seen);
+        File.Copy(a, Path.Combine(root, "Znaky", "from Windows.png"));
+        int copied = library.Look();
+        Directory.CreateDirectory(Path.Combine(root, "Nová"));
+        check("outside: a copied file and a new folder are noticed", copied != seen && library.Look() != copied && library.Pictures("Znaky").Count == 4);
+        check("outside: the place of a folder, or of the library", library.Place("Znaky") == Path.Combine(root, "Znaky") && library.Place(null) == root && library.Place("..") == root
+            && new PictureLibrary(Path.Combine(temp, "NoneYet")).Place(null) is var made && Directory.Exists(made));
+
+        // Equal sizes have to be compared: each picture of the library only once.
+        string[] many = Enumerable.Range(0, 60).Select(i => File_($"m{i:00}.png", (uint)(i * 4 << 24 | 0x5A5AFF), 512)).ToArray();
+        long started = Environment.TickCount64;
+        string result = Add(many, "Nová").Result().Text;
+        check($"several: 60 pictures of one size ({Environment.TickCount64 - started} ms)", result == "60 pictures added." && Environment.TickCount64 - started < 15000);
+    }
+
     public static void Library(Action<string, bool> check, string temp)
     {
         string root = Path.Combine(temp, "Library"), outside = Path.Combine(temp, "Můj znak.png");
@@ -459,6 +587,7 @@ internal static class ContentTests
         check("library: a removed folder takes its pictures along, the others stay", library.Folders().Count == 0 && library.All().Count == 1 && library.Version > version);
         check("library: a decal keeps its picture when the library's is removed", first.Content.Asset.Decode().Id == one.Id);
 
+        AddingSeveral(check, temp);
         File.WriteAllText(Path.Combine(root, "broken.png"), "not a picture");
         string gone = library.Rename(library.All("znak")[0].Path, "Zelený");
         check("library: renamed, also when only the case changes", library.All("zelen") is [{ Name: "Zelený" }] && Path.GetFileName(library.Rename(gone, "ZELENÝ")) == "ZELENÝ.png"
@@ -473,12 +602,109 @@ internal static class ContentTests
         var cache = new PictureCache(r => { lock (written) written.Add(r.Id); }, _ => { });
         cache.Want(library.All().Select(p => ((object)p.Name, (Func<Raster>)(() => SavedDesign.Thumbnail(p.Path, 90, 60)))).ToList());
         for (int i = 0; i < 200 && !library.All().All(p => cache.TryGet(p.Name, out _)); i++) Thread.Sleep(10);
-        check("library: thumbnails, and none for a damaged file", library.All().Count == 2 && library.All().All(p => cache.TryGet(p.Name, out string? id) && id == null == (p.Name == "broken")) && written.Count == 1);
+        check("library: thumbnails, and none for a damaged file", library.All().Count == 2 && library.All().All(p => cache.TryGet(p.Name, out SheetPart? part) && part == null == (p.Name == "broken")) && written.Count == 1);
+        Sheets(check);
         using (File.Open(library.All().First(p => p.Name != "broken").Path, FileMode.Open, FileAccess.Read, FileShare.None))
             check("library: a locked file gives a reason", Refused(() => { library.Remove(library.All().First(p => p.Name != "broken").Path); return 0; }) != null);
         File.WriteAllText(Path.Combine(temp, "blocked"), "");
         PreparedContent unkept = ContentBuilder.Build(new ContentRequest { ImagePath = outside }, _ => { }, new PictureLibrary(Path.Combine(temp, "blocked")));
         check("library: when it cannot be written, the picture works and the player is told", unkept.Content.Asset.Id == two.Id && unkept.Note != null);
+    }
+
+    /// <summary>The window's small pictures share files: each file takes one of the game's 8192 places for textures.</summary>
+    private static void Sheets(Action<string, bool> check)
+    {
+        var files = new Dictionary<string, Raster>();
+        var log = new List<string>();
+        PictureCache New() { files.Clear(); return new(r => { lock (files) files[r.Id] = r; }, l => { lock (log) log.Add(l); }); }
+        bool Wait(PictureCache cache, IEnumerable<int> keys) => SpinWait.SpinUntil(() => keys.All(k => cache.TryGet(k, out _)), 30_000);
+        Raster Plain(int key, int width, int height)
+        {
+            var pixels = new byte[width * height * 4];
+            for (int i = 0; i < pixels.Length; i += 4)
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = ((byte)key, (byte)(key >> 8), 7, 255);
+            return new Raster(width, height, pixels);
+        }
+        // Whether every picture is where it is said to be, and nothing else within a pixel of it.
+        bool Right(PictureCache cache, int key, int width, int height)
+        {
+            if (!cache.TryGet(key, out SheetPart? at) || at == null || (at.Part.Width, at.Part.Height) != (width, height))
+                return false;
+            Raster sheet = files[at.Sheet];
+            for (int y = Math.Max(at.Part.Y - 1, 0); y < Math.Min(at.Part.Y + height + 1, sheet.Height); y++)
+                for (int x = Math.Max(at.Part.X - 1, 0); x < Math.Min(at.Part.X + width + 1, sheet.Width); x++)
+                {
+                    bool inside = x >= at.Part.X && x < at.Part.X + width && y >= at.Part.Y && y < at.Part.Y + height;
+                    int i = (y * sheet.Width + x) * 4;
+                    if (inside ? sheet.Pixels[i] != (byte)key || sheet.Pixels[i + 1] != (byte)(key >> 8) || sheet.Pixels[i + 3] != 255 : sheet.Pixels[i + 3] != 0)
+                        return false;
+                }
+            return at.Part.X >= 0 && at.Part.Y >= 0 && at.Part.X + width <= sheet.Width && at.Part.Y + height <= sheet.Height;
+        }
+
+        var all = New();
+        const int icons = 7188, batch = 72;
+        // As the window does it: the next ones once the player has scrolled to them.
+        bool done = true;
+        for (int from = 0; from < icons; from += batch)
+        {
+            int[] keys = Enumerable.Range(from, Math.Min(batch, icons - from)).ToArray();
+            all.Want(keys.Select(k => ((object)k, (Func<Raster>)(() => Plain(k, 80, 80)))).ToList());
+            done &= Wait(all, keys);
+        }
+        check($"sheets: all {icons} icons take {files.Count} places instead of {icons}", done && files.Count is > 0 and <= 110 && Enumerable.Range(0, icons).All(k => Right(all, k, 80, 80)));
+
+        // A player's folder: 2464 pictures, 380 MB. Shown all at once, as the window does it, with files of that size.
+        string folder = Directory.CreateTempSubdirectory("decalstudio-library-").FullName;
+        try
+        {
+            var random = new Random(2464);
+            string[] paths = Enumerable.Range(0, 12).Select(i =>
+            {
+                int side = 200 + i * 5;
+                var noise = new byte[side * side * 4];
+                random.NextBytes(noise);
+                string path = Path.Combine(folder, i + ".png");
+                File.WriteAllBytes(path, new Raster(side, side - i * 8, noise.AsSpan(0, side * (side - i * 8) * 4).ToArray()).ToPng());
+                return path;
+            }).ToArray();
+            const int count = 2464;
+            // Each another picture: equal sheets are one file.
+            static Raster Marked(Raster picture, int key)
+            {
+                var pixels = (byte[])picture.Pixels.Clone();
+                (pixels[0], pixels[1]) = ((byte)key, (byte)(key >> 8));
+                return new Raster(picture.Width, picture.Height, pixels);
+            }
+            var library = New();
+            var time = Stopwatch.StartNew();
+            library.Want(Enumerable.Range(0, count).Select(k => ((object)k, (Func<Raster>)(() => Marked(SavedDesign.Thumbnail(paths[k % 12], 180, 120), k)))).ToList());
+            bool shown = SpinWait.SpinUntil(() => library.TryGet(0, out _), 10_000);
+            double start = time.Elapsed.TotalSeconds;
+            bool ready = Wait(library, Enumerable.Range(0, count));
+            check($"sheets: a library of {count} pictures of {paths.Average(p => new FileInfo(p).Length) / 1024:0} KB takes {files.Count} places, the first are shown after {start:0.0} s, all after {time.Elapsed.TotalSeconds:0.0} s",
+                shown && ready && files.Count is > 0 and <= 80 && Enumerable.Range(0, count).All(k => library.TryGet(k, out SheetPart? part) && part != null));
+        }
+        finally { Directory.Delete(folder, true); }
+
+        var mixed = New();
+        (int Width, int Height) Sized(int k) => k % 50 == 0 ? (1500, 300) : k % 50 == 1 ? (1024, 1024) : (20 + k * 37 % 160, 20 + k * 53 % 100);
+        mixed.Want(Enumerable.Range(0, 400).Select(k => ((object)k, (Func<Raster>)(() => Sized(k) is var s ? Plain(k, s.Width, s.Height) : null!))).ToList());
+        bool finished = Wait(mixed, Enumerable.Range(0, 400));
+        check($"sheets: 400 pictures of all sizes in {files.Count} files, each whole and apart from the others", finished && Enumerable.Range(0, 400).All(k => Right(mixed, k, Sized(k).Width, Sized(k).Height)) && files.Count < 45);
+
+        var slow = New();
+        slow.Want(Enumerable.Range(0, 60).Select(k => ((object)k, (Func<Raster>)(() => { Thread.Sleep(30); return Plain(k, 180, 120); }))).ToList());
+        var clock = Stopwatch.StartNew();
+        bool soon = SpinWait.SpinUntil(() => slow.TryGet(0, out _), 10_000) && !slow.TryGet(59, out _);
+        double first = clock.Elapsed.TotalSeconds;
+        check($"sheets: slow ones are shown bit by bit, the first after {first:0.0} s, all in {(Wait(slow, Enumerable.Range(0, 60)) ? files.Count : -1)} files", soon && files.Count is > 1 and <= 6 && Enumerable.Range(0, 60).All(k => Right(slow, k, 180, 120)));
+
+        var failing = new PictureCache(_ => throw new IOException("disk full"), l => { lock (log) log.Add(l); });
+        failing.Want([(1, () => Plain(1, 10, 10)), (2, () => throw new ContentException("damaged")), (3, () => Plain(3, 10, 10))]);
+        bool none = Wait(failing, [1, 2, 3]) && new[] { 1, 2, 3 }.All(k => failing.TryGet(k, out SheetPart? part) && part == null);
+        failing.ForgetFailures();
+        check("sheets: what cannot be made or written is left out and can be tried again", none && log.Any(l => l.Contains("disk full")) && !failing.TryGet(1, out _));
     }
 
     public static void Icons(Action<string, bool> check)

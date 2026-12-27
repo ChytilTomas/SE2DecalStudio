@@ -11,7 +11,7 @@ internal static class TextureSlots
 {
     private const int Places = 8192;
     /// <summary>From here on only what a decal cannot do without; and nothing new at all.</summary>
-    public const int Many = Places - 700, Last = Places - 100;
+    private const int Many = Places - 700, Last = Places - 100;
 
     private static long _asked;
     private static int _used;
@@ -20,6 +20,8 @@ internal static class TextureSlots
 
     /// <summary>Whether there is a place for something that only makes a preview or a damaged block look better.</summary>
     public static bool ForExtras => Used < Many;
+    /// <summary>There is no place for anything new.</summary>
+    public static bool Full => Used >= Last;
 
     /// <summary>As of the last second, and what was registered here since. Rather too many: a gap in between counts as used.</summary>
     public static int Used
@@ -28,10 +30,10 @@ internal static class TextureSlots
         {
             long now = Environment.TickCount64;
             if (_asked != 0 && now - _asked < 1000)
-                return _used + DecalTexture.Count - _own;
-            (_asked, _own) = (now, DecalTexture.Count);
-            // Not known: the most that was seen in game was about a third of all.
-            return _used = Read() ?? Places / 2 + DecalTexture.Count;
+                return _used + DecalTexture.Taken - _own;
+            (_asked, _own) = (now, DecalTexture.Taken);
+            // Not known: in some sessions it was about this many.
+            return _used = Read() ?? Places / 2 + DecalTexture.Taken;
         }
     }
     private static int _own;

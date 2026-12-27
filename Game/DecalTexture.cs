@@ -73,18 +73,23 @@ internal sealed class DecalTexture
     /// <summary>The same for a picture that the window shows: a PNG, which the game treats like its own icons.</summary>
     public static void WriteForWindow(Raster picture) => Write(picture.Id + ".png", output => output.Write(picture.ToPng()));
 
-    /// <summary>A picture made by <see cref="WriteForWindow"/>. Main thread only.</summary>
+    /// <summary>A picture made by <see cref="WriteForWindow"/>. Main thread only. Null if the game cannot take any more.</summary>
     /// <remarks>Not a WriteableBitmap: the game's reports a wrong row size and compresses a file on the main thread.</remarks>
-    public static Bitmap ForWindow(string id)
+    public static Bitmap? ForWindow(string id)
     {
-        if (!Bitmaps.TryGetValue(id, out Bitmap? bitmap))
+        if (!Bitmaps.TryGetValue(id, out Bitmap? bitmap) && !TextureSlots.Full)
             Bitmaps.Add(id, bitmap = (Bitmap)MarkupImageConvert.Convert(HandleForWindow(id))!);
         return bitmap;
     }
 
     /// <summary>The same picture for the game's own controls. Main thread only.</summary>
     public static ResourceHandle<PngAsset> HandleForWindow(string id) => (ResourceHandle<PngAsset>)FileForWindow(id);
-    public static ResourceHandle FileForWindow(string id) => ResourceHandle.GetOrRegister(File(id + ".png"));
+    public static ResourceHandle FileForWindow(string id)
+    {
+        InWindow.Add(id);
+        return ResourceHandle.GetOrRegister(File(id + ".png"));
+    }
+    private static readonly HashSet<string> InWindow = [];
 
     private static void Write(string name, Action<Stream> write)
     {
@@ -112,14 +117,16 @@ internal sealed class DecalTexture
     {
         if (Registered.TryGetValue(id, out DecalTexture? texture))
             return texture;
-        if (TextureSlots.Used >= TextureSlots.Last)
-            throw new ContentException("The game has no room for more pictures until it is restarted.");
+        if (TextureSlots.Full)
+            throw new ContentException("Too many textures are loaded. Restart the game to add more pictures.");
         Registered.Add(id, texture = new DecalTexture(id));
         return texture;
     }
 
     /// <summary>How many this run of the game has registered.</summary>
     public static int Count => Registered.Count;
+    /// <summary>And with those for the window: all that take one of the game's places.</summary>
+    public static int Taken => Registered.Count + InWindow.Count;
 
     /// <summary>For the log.</summary>
     public static (int Count, long Bytes) All => (Registered.Count, Registered.Keys.Sum(id => Known[id].Size));

@@ -30,11 +30,16 @@ internal interface IStudioHost
 
     /// <summary>Any thread.</summary>
     void WriteForWindow(Raster picture);
-    /// <summary>A picture that was written.</summary>
-    IImage ForWindow(string id);
+    /// <summary>A picture that was written. Null if the game cannot take any more.</summary>
+    IImage? ForWindow(string id);
     /// <summary>A white picture that was written, in a colour. Quick. Null if that does not work here.</summary>
     IImage? Tinted(string id, uint color);
-    Task<string?> BrowsePng();
+    /// <summary>Lets the player choose files. Nothing if they cancel.</summary>
+    Task<IReadOnlyList<string>> BrowsePictures();
+    /// <summary>Opens a folder in Windows. Not on the window's thread, it can take a moment.</summary>
+    void ShowFolder(string path);
+    /// <summary>The game's window is the one the player uses now, not another program.</summary>
+    bool InFront { get; }
 
     // Lost decals of this world.
     /// <summary>There is something to recover, or it is worth a look. False until that is known, and in someone else's world.</summary>

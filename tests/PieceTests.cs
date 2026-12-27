@@ -210,6 +210,25 @@ internal static class PieceTests
         report("... and has nothing beyond it", whole.Take(4).All(c => Enumerable.Range(0, c.Width).All(x => c.Pixels[x * 4 + 3] == 0) && Enumerable.Range(0, c.Height).All(y => c.Pixels[y * c.Width * 4 + 3] == 0)));
         report("textures: the largest pictures there are get one too", new[] { (8192, 8192), (8192, 16), (8192, 4096), (8191, 3) }.All(s => Dds.Framed(s.Item1, s.Item2, true) is var (w, h)
             && w <= 8704 && h <= 8704 && w >= s.Item1 + 16 && h >= s.Item2 + 16 && Dds.CanCompress(w, h)));
+        // What the game does with a texture (FileTexture.RequestInit and ImageMetadataBlobExtractor, 4.1.1.97); tests/SaveSafety asks the game itself.
+        static int Steps(int width, int height)
+        {
+            var sizes = new List<(int W, int H)> { (width, height) };
+            while (sizes[^1] is var (w, h) && (w, h) != (1, 1))
+                sizes.Add((Math.Max(w / 2, 1), Math.Max(h / 2, 1)));
+            int kept = sizes.FindIndex(s => s is var (w, h) && Math.Max(w, h) <= 32 && w % 4 == 0 && h % 4 == 0), steps = kept < 0 ? sizes.Count : kept;
+            while (steps > 0 && (sizes[steps - 1].W % 4 != 0 || sizes[steps - 1].H % 4 != 0))
+                steps--;
+            return steps;
+        }
+        // From where on the game wants a step that there is not, it unloads the texture. On a screen with 4K a decal has that many pixels then, or fewer.
+        var many = new Random(7);
+        var tried = Enumerable.Range(0, 4000).Select(_ => (W: many.Next(16, 8193), H: many.Next(16, 8193))).Concat([(W: 8192, H: 1344), (W: 8192, H: 672), (W: 4096, H: 1184), (W: 3840, H: 2176), (W: 7264, H: 2256), (W: 8192, H: 8192), (W: 8192, H: 512)])
+            .Select(s => Dds.Framed(s.W, s.H, true) is var (w, h) ? (s.W, s.H, Wide: w, High: h, Left: Math.Min(w, h) >> Steps(w, h)) : default).ToList();
+        report($"textures: compressed ones can be seen until they are {tried.Max(t => t.Left)} pixels large on the screen", tried.All(t => t.Left <= Dds.Speck && Dds.CanCompress(t.Wide, t.High)));
+        var large = tried.Where(t => (long)t.W * t.H > Dds.MaxExact).ToList();
+        report($"... for {large.Average(t => (double)t.Wide * t.High / ((t.W + 16.0) * (t.H + 16.0))) - 1:P0} more memory, {large.Max(t => (double)t.Wide * t.High / ((t.W + 16.0) * (t.H + 16.0))):0.0} times at the most", large.All(t => t.Wide <= 8704 && t.High <= 8704)
+            && large.Average(t => (double)t.Wide * t.High / ((t.W + 16.0) * (t.H + 16.0))) < 1.2);
         static bool Same(byte[] a, int i, byte[] b, int j) => a[i] == b[j] && a[i + 1] == b[j + 1] && a[i + 2] == b[j + 2] && a[i + 3] == b[j + 3];
 
         // Copies of a ship need the same cut pictures.
@@ -248,7 +267,7 @@ internal static class PieceTests
         int worst = 0;
         for (int i = 0; i < soft.Pixels.Length; i++)
             worst = Math.Max(worst, Math.Abs(soft.Pixels[i] - read.Pixels[i]));
-        report($"texture: compressed, no colour is off by more than {worst} of 255; a quarter of the memory", worst <= 3 && (read.Width, read.Height) == (1024, 768) && Math.Abs(bytes - Dds.Memory(1040, 784, true)) < 40000 && bytes * 3.7 < Dds.Memory(1024, 768, false));
+        report($"texture: compressed, no colour is off by more than {worst} of 255; less than a third of the memory", worst <= 3 && (read.Width, read.Height) == (1024, 768) && Math.Abs(bytes - Dds.Memory(1088, 832, true)) < 40000 && bytes * 3.4 < Dds.Memory(1024, 768, false));
         using var again = new MemoryStream();
         Dds.Write(again, soft, true);
         report("... the same every time", again.ToArray().AsSpan().SequenceEqual(output.ToArray()));

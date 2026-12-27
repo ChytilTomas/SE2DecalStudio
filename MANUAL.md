@@ -1,4 +1,4 @@
-# SE2 Decal Studio 0.1.0: manual
+# SE2 Decal Studio 0.1.1: manual
 
 For Space Engineers 2 build 4.1.1.97 (Steam, Windows). How to install it: `README.md`.
 
@@ -71,7 +71,10 @@ as before.
 
 ## Your library
 
-Every PNG you add is copied to `%APPDATA%\SpaceEngineers2\DecalStudio\Library`, for all worlds, together with the texts
+**Add pictures** takes one PNG or JPG or many at once (hold `Ctrl` or `Shift` in the file window). They go to the folder that is open.
+**Open folder** shows the library in Windows: PNG or JPG files and whole folders you copy there appear in the game by themselves.
+
+Every picture you add is copied to `%APPDATA%\SpaceEngineers2\DecalStudio\Library`, for all worlds, together with the texts
 and icons you saved. Drag something onto a folder to put it there, or onto the back arrow to take it out.
 The folders are ordinary Windows folders (one level). Deleted items go to the Windows recycle bin. Decals that are
 already placed keep their picture: they need neither the library nor the original file.
@@ -83,7 +86,7 @@ as a blueprint (`Ctrl+B`), add a blueprint to another ship, or drag a row. They 
 see-through ship in your hand does not show them. Every ship you place gets decals of its own.
 
 **Everything is embedded.** The blueprint folder gets a file `decalstudio.vrb` with the decals, their pictures at full
-quality, and the texts, which can still be edited. So a blueprint needs neither your PNG files nor your library, also on another PC.
+quality, and the texts, which can still be edited. So a blueprint needs neither your picture files nor your library, also on another PC.
 
 **Other players without the plugin** get an ordinary blueprint. The decals stay in it for anyone who has the plugin.
 
@@ -167,8 +170,10 @@ After a start `keys.log` in the same folder shows which keys are used, and names
 - **Multiplayer and dedicated servers are not supported.** Players do not see each other's decals. Decals you place in a
   game of someone else are seen only by you and are gone when you leave.
 - **Large pictures** can take several seconds to become fully sharp after placing. They make saves larger, up to 1 GB of pictures
-  in one world. Only PNG, up to 64 MB and as many pixels as 8192 x 8192 has. Long pictures of up to 16384 pixels are made smaller, and
+  in one world. Only PNG and JPG, up to 64 MB and as many pixels as 8192 x 8192 has. Long pictures of up to 16384 pixels are made smaller, and
   the window says so; larger ones are refused.
+- **JPG pictures** cannot be transparent and always show as a full rectangle. They are kept as PNG, so a photo takes more space in
+  a save than its file does.
 - **Text:** up to 500 characters and 20 lines. Emoji have one color. Editing or copying a text needs its font on the PC.
 - **Overlapping decals:** the newest is on top. The order cannot be changed.
 - **A rebuilt block** stays bare until you place the decal again. If a ship breaks apart, decals on the part that comes

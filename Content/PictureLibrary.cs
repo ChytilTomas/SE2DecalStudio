@@ -11,7 +11,7 @@ internal sealed record LibraryPicture(string Path, string Name, DateTime Added, 
 }
 
 /// <summary>
-/// The pictures the player has used before and the decals they saved: plain PNG and .decal files in one folder on disk, and
+/// The pictures the player has used before and the decals they saved: plain PNG, JPG and .decal files in one folder on disk, and
 /// the player's folders are its subfolders. So there is no index that could be damaged, and pictures can also be sorted in Windows Explorer.
 /// Decals never depend on it: placed ones have their picture in the world's save.
 /// Any thread. Methods throw <see cref="ContentException"/> with a reason for the player.
@@ -45,7 +45,7 @@ internal sealed class PictureLibrary(string root, Action<string>? recycle = null
     {
         return folders.Where(Directory.Exists)
             .SelectMany(f => new DirectoryInfo(f).EnumerateFiles())
-            .Where(f => f.Extension.ToLowerInvariant() is ".png" or SavedDesign.Extension)
+            .Where(f => f.Extension.Equals(SavedDesign.Extension, StringComparison.OrdinalIgnoreCase) || ImageImport.Extensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
             .Select(f => new LibraryPicture(f.FullName, Path.GetFileNameWithoutExtension(f.Name), f.CreationTimeUtc, f.LastWriteTimeUtc, f.Length))
             .OrderByDescending(p => p.Added).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     });
@@ -67,18 +67,23 @@ internal sealed class PictureLibrary(string root, Action<string>? recycle = null
     /// <param name="source">Where it came from: gives it its name.</param>
     /// <param name="folder">Where a new picture goes, or null for no folder.</param>
     /// <returns>Where it is in the library.</returns>
-    public string Add(string source, byte[] png, string? folder = null)
+    public string Add(string source, byte[] png, string? folder = null) => Add(source, png, folder, [], out _);
+
+    /// <param name="seen">What the pictures of the library show, for adding several: so that each is read only once. It is filled here.</param>
+    /// <param name="known">It was here already.</param>
+    public string Add(string source, byte[] png, string? folder, Dictionary<string, string?> seen, out bool known)
     {
+        known = true;
         if (Contains(source))
             return Path.GetFullPath(source);
         string kept = "", target = folder == null ? _root : FolderPath(folder);
+        // Comparing can take long, so not where the window may have to wait for it.
+        var own = new Lazy<string?>(() => ShownBy(() => ImageImport.Decode(png, out _)));
+        if (All().FirstOrDefault(p => IsSame(p.Path, p.Length, png, own, seen)) is { } same)
+            return same.Path;
+        known = false;
         Changing("The picture could not be kept in the library.", () =>
         {
-            if (All().FirstOrDefault(p => IsSame(p.Path, p.Length, png)) is { } known)
-            {
-                kept = known.Path;
-                return;
-            }
             Directory.CreateDirectory(target);
             string part = Path.Combine(_root, $"{Guid.NewGuid():N}.part");
             try
@@ -88,24 +93,67 @@ internal sealed class PictureLibrary(string root, Action<string>? recycle = null
             }
             finally { File.Delete(part); }
         });
+        if (own.IsValueCreated)
+            seen[kept] = own.Value;
         return kept;
     }
 
     /// <summary>The same file, or the same picture in another one: an earlier version kept pictures in files of its own making.</summary>
-    private static bool IsSame(string path, long length, byte[] png)
+    private static bool IsSame(string path, long length, byte[] png, Lazy<string?> own, Dictionary<string, string?> seen)
     {
-        if (length == png.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(png))
-            return true;
-        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || PngFile.SizeOf(png) is not { } size)
-            return false;
-        Span<byte> start = stackalloc byte[24];
-        using (FileStream file = File.OpenRead(path))
-            if (file.ReadAtLeast(start, start.Length, false) < start.Length)
+        try { return Compare(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }      // still being copied here, for example
+
+        bool Compare()
+        {
+            if (length == png.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(png))
+                return true;
+            if (path.EndsWith(SavedDesign.Extension, StringComparison.OrdinalIgnoreCase) || PngFile.SizeOf(png) is not { } size)
                 return false;
-        if ((BinaryPrimitives.ReadInt32BigEndian(start[16..]), BinaryPrimitives.ReadInt32BigEndian(start[20..])) != size)
-            return false;
-        try { return ImageImport.Load(path, out _).Id == ImageImport.Decode(png, out _).Id; }
-        catch (ContentException) { return false; }
+            if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ImageImport.CanBe(path, size.Width, size.Height))
+                    return false;
+            }
+            else
+            {
+                Span<byte> start = stackalloc byte[24];
+                using (FileStream file = File.OpenRead(path))
+                    if (file.ReadAtLeast(start, start.Length, false) < start.Length)
+                        return false;
+                if ((BinaryPrimitives.ReadInt32BigEndian(start[16..]), BinaryPrimitives.ReadInt32BigEndian(start[20..])) != size)
+                    return false;
+            }
+            if (!seen.TryGetValue(path, out string? shown))
+                seen[path] = shown = ShownBy(() => ImageImport.Load(path, out _));
+            return shown != null && shown == own.Value;
+        }
+    }
+
+    private static string? ShownBy(Func<Raster> read)
+    {
+        try { return read().Id; }
+        catch (ContentException) { return null; }
+    }
+
+    /// <summary>Where a folder is on the disk, for the player to open it. It is made if there is none yet.</summary>
+    /// <param name="folder">Null, or one that is gone: the library itself.</param>
+    public string Place(string? folder)
+    {
+        string path = folder != null && Folders().Contains(folder) ? FolderPath(folder) : _root;
+        Changing("The folder could not be made.", () => Directory.CreateDirectory(path));
+        return path;
+    }
+
+    /// <summary>Another number whenever something in the library changed, also from outside, such as in Windows Explorer. Reads all folders.</summary>
+    public int Look()
+    {
+        var all = new HashCode();
+        foreach (string folder in Folders())
+            all.Add(folder);
+        foreach (LibraryPicture picture in All())
+            all.Add(picture);
+        return all.ToHashCode();
     }
 
     /// <summary>Keeps a text or an icon.</summary>

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -16,7 +17,7 @@ namespace SE2DecalStudio.Ui;
 /// </summary>
 internal sealed partial class StudioView : Panel
 {
-    private const int TypingDelay = 300, LeftWidth = 560, StageMargin = 24;
+    private const int TypingDelay = 300, LookEvery = 1000, LeftWidth = 560, StageMargin = 24;
     private const int IconBatch = 72, DoubleClick = 500;
     /// <summary>The free space a window should leave around the view.</summary>
     public const int Edge = 24;
@@ -65,12 +66,16 @@ internal sealed partial class StudioView : Panel
     private readonly StackPanel _folderBar;
     private readonly DockPanel _selectedBar;
     private readonly TextBlock _folderName = Word("", 400), _selectedName = Word("");
-    private readonly PushButton _back, _edit;
+    private readonly PushButton _back, _edit, _add;
     private string? _selectedFolder;        // else the picture is what the buttons are for
     private (string Folder, long At) _clicked;
     private int _shownLibrary = -1;
     private Task? _working;
-    private Task<string?>? _browsing;
+    private bool _oldPointer;       // where the game believes the mouse to be is from before another program was in front
+    private Task<IReadOnlyList<string>>? _browsing;
+    private long _shownAt, _lookedAt = -LookEvery;
+    private Task<int>? _looking;        // for changes from outside
+    private int? _seen;
 
     // Dragging a picture into a folder
     private readonly Canvas _dragLayer = new() { IsHitTestVisible = false };
@@ -100,6 +105,7 @@ internal sealed partial class StudioView : Panel
         _folderBar = Row(_back, _folderName);
         _edit = new PushButton(UiIcon("pencil"), "Edit", null, () => Safely(Edit));
         _selectedBar = Sides(_selectedName, _edit, IconButton("form-textbox", "Rename", RenameSelected), IconButton("delete", "Delete", DeleteSelected));
+        _add = new PushButton(UiIcon("plus"), "Add pictures", null, () => Safely(() => _browsing ??= _host.BrowsePictures()));
         var tabs = new UniformGrid { Rows = 1, Columns = 3, Margin = new Thickness(0, 0, -6, 0) };       // the last one has no gap after it
         var bodies = new Panel();
         foreach (var (tab, icon, body) in new[] { (StudioTab.Text, "format-text", TextTab()), (StudioTab.Icon, "star", IconTab()), (StudioTab.Library, "image-multiple", LibraryTab()) })
@@ -142,10 +148,30 @@ internal sealed partial class StudioView : Panel
         columns.Children.Add(right);
         Children.Add(Rows("Auto,*", 14, header, columns));
         Children.Add(_dragLayer);
+        IgnoreOldPointer();
         FitTo(new Size(1600, 900));
         Choose(_state.Tab);
         _host.LookForRecovery();
         Tick();
+    }
+
+    /// <summary>
+    /// The game does not follow the mouse while another program is in front, and the click that brings it back counts where the mouse was before.
+    /// After "Open folder" that opened the folder again, with every click. So nothing is clicked until the mouse has moved.
+    /// </summary>
+    private void IgnoreOldPointer()
+    {
+        Point last = default;
+        bool ignored = false;
+        AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            // The game also reports the same place again, after each click.
+            Point now = e.GetPosition(this);
+            if (now != last)
+                (last, _oldPointer) = (now, false);
+        }, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, e) => e.Handled = ignored = _oldPointer, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, (_, e) => e.Handled = ignored, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Takes most of a window of this size.</summary>
@@ -217,7 +243,11 @@ internal sealed partial class StudioView : Panel
         _tileScroll.Content = _tiles;
         return Rows("Auto,Auto,*,Auto", 12,
             Sides(Search(_pictureSearch), IconButton("folder-plus", "New folder", NewFolder),
-                new PushButton(UiIcon("plus"), "Add picture", null, () => Safely(() => _browsing ??= _host.BrowsePng()))),
+                IconButton("folder-open", "Open folder", () =>
+                {
+                    string place = _host.Library.Place(_state.Folder);
+                    InBackground(() => _host.ShowFolder(place));
+                }), _add),
             _folderBar, Framed(_tileScroll), _selectedBar);
     }
 
@@ -347,6 +377,7 @@ internal sealed partial class StudioView : Panel
 
     public void Tick() => Safely(() =>
     {
+        _oldPointer |= !_host.InFront;
         if (_wants.Count > 0)
         {
             _state.Pictures.Want(_wants.ToArray());
@@ -354,10 +385,9 @@ internal sealed partial class StudioView : Panel
         }
         _pending.RemoveAll(p =>
         {
-            if (!_state.Pictures.TryGet(p.Key, out string? id))
+            if (!_state.Pictures.TryGet(p.Key, out SheetPart? part))
                 return false;
-            if (id != null)
-                p.Image.Source = _host.ForWindow(id);
+            p.Image.Source = Shown(part);
             return true;
         });
         if (_browsing is { IsCompleted: true } chosen)
@@ -365,8 +395,14 @@ internal sealed partial class StudioView : Panel
             _browsing = null;
             if (chosen.Exception?.InnerException is { } failed)
                 Say(failed);
-            else if (chosen.Result is { } path)
+            else if (chosen.Result is [var path])
                 _host.Want(new ContentRequest { ImagePath = path, Folder = _state.Folder }, 0);
+            else if (chosen.Result.Count > 1 && _state.Adding is not { Running: true })
+            {
+                Fill(() => _pictureSearch.Text = "");       // so that they can be seen
+                _shownLibrary = -1;
+                _state.Add(_host.Library, chosen.Result);
+            }
         }
         if (_working is { IsCompleted: true } done)
         {
@@ -379,8 +415,13 @@ internal sealed partial class StudioView : Panel
             TickIcons();
         ShowResult();
         TickRecover();
-        if (_state.Tab == StudioTab.Library && _shownLibrary != _host.Library.Version && _drag == null)
+        TickAdding();
+        LookOutside();
+        if (_state.Tab == StudioTab.Library && _shownLibrary != _host.Library.Version && _drag == null
+            // Not again for each of many pictures.
+            && (_shownLibrary < 0 || _state.Adding is not { Running: true } || Environment.TickCount64 - _shownAt >= LookEvery))
         {
+            _shownAt = Environment.TickCount64;
             _shownLibrary = _host.Library.Version;      // also when it fails: not again every frame
             ShowLibrary();
         }
@@ -508,6 +549,49 @@ internal sealed partial class StudioView : Panel
     }
 
     // ---- The picture library
+
+    /// <summary>Says how far adding pictures is, and how it went.</summary>
+    private void TickAdding()
+    {
+        _add.IsEnabled = _state.Adding is not { Running: true };
+        if (_state.Adding is not { } adding || _state.Tab != StudioTab.Library)
+            return;
+        if (adding.Running)
+        {
+            string now = $"Adding pictures: {adding.Done} of {adding.Total}";
+            if (_message.Text != now)
+                Message(now, false);
+            return;
+        }
+        _state.Adding = null;
+        _shownLibrary = -1;
+        var (text, problem) = adding.Result();
+        (_problem, _info) = (problem ? text : null, problem ? null : text);
+        Message(text, problem);
+    }
+
+    /// <summary>Pictures can be copied into the library in Windows while the window is open.</summary>
+    private void LookOutside()
+    {
+        if (_looking is { IsCompleted: true } look)
+        {
+            _looking = null;
+            // In error, such as when a folder is just being deleted: again the next time.
+            if (look.Exception == null)
+            {
+                if (_seen is { } before && before != look.Result)
+                {
+                    _state.Pictures.ForgetFailures();       // one that was still being copied
+                    _shownLibrary = -1;
+                }
+                _seen = look.Result;
+            }
+        }
+        if (_looking != null || _state.Tab != StudioTab.Library || Environment.TickCount64 - _lookedAt < LookEvery)
+            return;
+        _lookedAt = Environment.TickCount64;
+        _looking = Task.Run(_host.Library.Look);
+    }
 
     private void OpenFolder(string? folder)
     {
@@ -858,15 +942,16 @@ internal sealed partial class StudioView : Panel
     /// <summary>Shows a picture as soon as it was made.</summary>
     private void Later(Image image, object key, Func<Raster> make)
     {
-        if (_state.Pictures.TryGet(key, out string? id))
+        if (_state.Pictures.TryGet(key, out SheetPart? part))
         {
-            if (id != null)
-                image.Source = _host.ForWindow(id);
+            image.Source = Shown(part);
             return;
         }
         _wants.Add((key, make));
         _pending.Add((key, image));
     }
+
+    private IImage? Shown(SheetPart? part) => part != null && _host.ForWindow(part.Sheet) is { } sheet ? new SheetImage(sheet, part.Part) : null;
 
     private Image UiIcon(string id)
     {

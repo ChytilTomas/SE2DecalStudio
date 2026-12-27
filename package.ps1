@@ -41,6 +41,9 @@ try {
                    "tools\0Harmony-LICENSE.txt", "Assets\icons-LICENSE.txt", "licenses\Apache-2.0.txt") {
         Copy-Item -LiteralPath (Join-Path $src $f) $stage
     }
+    # The pictures of the README are only on GitHub.
+    $readme = Join-Path $stage "README.md"
+    [IO.File]::WriteAllText($readme, [IO.File]::ReadAllText($readme).Replace("](docs/images/", "](https://raw.githubusercontent.com/ChytilTomas/SE2DecalStudio/v$version/docs/images/"))
     Set-Content (Join-Path $stage "built-for.txt") $gameVersion -Encoding ascii
     $sums = Get-ChildItem $stage -File | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
     [IO.File]::WriteAllText((Join-Path $stage "SHA256SUMS.txt"), ($sums -join "`n") + "`n")
