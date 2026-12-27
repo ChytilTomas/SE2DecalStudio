@@ -185,6 +185,7 @@ internal static partial class TestDecal
         CutNext();
         SplitNext();
         SharpenNext();
+        LoadNear();
         Retired.RemoveAll(r =>
         {
             if (Stopwatch.GetElapsedTime(r.Since).TotalSeconds < 5)
@@ -215,6 +216,7 @@ internal static partial class TestDecal
         CurrentContent.LeaveWorld();
         WorldStore.SessionUnloading(client);      // before the decals go
         ClearAll("session unloading");
+        ForgetNear();
         History.Clear();
         CutQueue.Clear();
         CutJobs.ForEach(j => j.Pin?.Dispose());

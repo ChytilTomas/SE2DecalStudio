@@ -11,7 +11,7 @@
 A plugin for Space Engineers 2: put text, logos, icons and whole liveries onto your ships, stations and vehicles. It
 works with the paint gun, in creative and survival, and is saved with your world.
 
-**Version 0.1.1. Made for and tested with Space Engineers 2 build 4.1.1.97 (Steam, Windows).
+**Version 0.1.2. Made for and tested with Space Engineers 2 build 4.1.1.97 (Steam, Windows).
 Single-player only: multiplayer is not supported.**
 
 ## In the game
@@ -34,7 +34,7 @@ or checked by anyone. Only run it if you trust where you got it, and **back up t
 
 ## Install
 
-1. Download `DecalStudio_v0.1.1.zip` from this project's Releases on GitHub.
+1. Download `DecalStudio_v0.1.2.zip` from this project's Releases on GitHub.
    Extract the whole ZIP into a new folder, for example `C:\Games\DecalStudio`. Not into the folder of the game.
 2. Start Steam, then double-click `launch.cmd`. It finds the game and starts it with Decal Studio.
 3. In a world, take the **paint gun** and press **R**. If there is **Decals** on the wheel, it works.

@@ -94,6 +94,13 @@ internal static class Dds
         return new(left, top - (float)high / height, left + (float)wide / width, top);
     }
 
+    /// <summary>Whether the game loads more of it than its small copy (32 pixels) with every quality of textures: at the lowest it leaves out the two largest copies.</summary>
+    public static bool Streams(int width, int height, bool compress)
+    {
+        (int wide, int high) = Framed(width, height, compress);
+        return Math.Max(wide, high) >> 2 > 32;
+    }
+
     /// <summary>Bytes on the graphics card.</summary>
     public static long Memory(int width, int height, bool compress) => (long)width * height * (compress ? 1 : 4) * 4 / 3;
 

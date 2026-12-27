@@ -1,6 +1,6 @@
 # Looks at a finished ZIP the way a player gets it: extracts it into a new folder with an awkward name and an environment that knows
 # nothing about this project. Never starts the game, writes nothing outside of its own temporary folder.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-package.ps1 [-Zip dist\DecalStudio_v0.1.1.zip]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-package.ps1 [-Zip dist\DecalStudio_v0.1.2.zip]
 param([string]$Zip)
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent

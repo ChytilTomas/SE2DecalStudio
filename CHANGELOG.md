@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+For Space Engineers 2 build 4.1.1.97. Worlds, blueprints and libraries of earlier versions work as they are.
+
+- **Fixed:** decals with large pictures could stay invisible even up close, when the game was short of room for textures. Decal Studio
+  now loads the decals near you itself if the game does not (up to 256 MB). Decals that are already placed are covered too
+- The log says when that happened
+
 ## 0.1.1
 
 For Space Engineers 2 build 4.1.1.97. Worlds, blueprints and libraries of 0.1.0 work as they are.

@@ -17,7 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="SaveSafety\**" />
-    <Compile Include="..\SurfaceFit.cs;..\SurfaceWrap.cs;..\AimSlit.cs;..\ClearShape.cs;..\ClearArea.cs;..\SurfaceDrape.cs;..\DecalLedger.cs;..\Holds.cs;..\BoxReach.cs;..\OverlapSearch.cs;..\DepthSearch.cs;..\CoverageMap.cs;..\PartSplit.cs;..\SavedCuts.cs;..\PictureSkew.cs;..\BlockWear.cs;..\DecalHistory.cs;..\PreviewAdjust.cs;..\DecalWheel.cs;..\Content\*.cs;..\Ui\*.cs" />
+    <Compile Include="..\NearTextures.cs;..\SurfaceFit.cs;..\SurfaceWrap.cs;..\AimSlit.cs;..\ClearShape.cs;..\ClearArea.cs;..\SurfaceDrape.cs;..\DecalLedger.cs;..\Holds.cs;..\BoxReach.cs;..\OverlapSearch.cs;..\DepthSearch.cs;..\CoverageMap.cs;..\PartSplit.cs;..\SavedCuts.cs;..\PictureSkew.cs;..\BlockWear.cs;..\DecalHistory.cs;..\PreviewAdjust.cs;..\DecalWheel.cs;..\Content\*.cs;..\Ui\*.cs" />
     <EmbeddedResource Include="..\Assets\*.gz" LogicalName="SE2DecalStudio.Assets.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

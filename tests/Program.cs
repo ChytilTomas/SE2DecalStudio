@@ -46,7 +46,7 @@ try
         ("blueprint-limits", () => BlueprintTests.Limits(Report)),
         ("pieces", () => PieceTests.Pieces(Report)), ("originals", () => PieceTests.Originals(Report, temp)), ("textures", () => PieceTests.Textures(Report)),
         ("memory", () => MemoryTests.Run(Report)), ("stress", () => StressTests.Run(Report)), ("stress-large", () => StressTests.Large(Report)),
-        ("moved", () => MovedTests.Run(Report)),
+        ("moved", () => MovedTests.Run(Report)), ("near", () => NearTests.Run(Report)),
         ("holograms", () => HologramTests.Run(Report)),
     })
         if (args.Length == 0 || args.Contains(group)) run();

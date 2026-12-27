@@ -1,4 +1,4 @@
-# SE2 Decal Studio 0.1.1: manual
+# SE2 Decal Studio 0.1.2: manual
 
 For Space Engineers 2 build 4.1.1.97 (Steam, Windows). How to install it: `README.md`.
 

@@ -29,7 +29,7 @@ internal sealed class DecalTexture
     private const string Folder = "SE2DecalStudio";
 
     private static readonly ConcurrentDictionary<string, Lazy<bool>> Files = new();
-    private static readonly ConcurrentDictionary<string, (PictureArea Around, long Size, bool Compressed)> Known = new();     // of each file
+    private static readonly ConcurrentDictionary<string, (PictureArea Around, long Size, bool Compressed, bool Streams)> Known = new();     // of each file
     private static readonly Dictionary<string, DecalTexture> Registered = new();
     private static readonly Dictionary<string, Bitmap> Bitmaps = new();
     private static int _swept;
@@ -60,7 +60,7 @@ internal sealed class DecalTexture
         {
             long size = Dds.Write(output, picture, compress);
             Interlocked.Add(ref Bytes[(int)use], size);
-            Known[picture.Id] = (Dds.Around(picture.Width, picture.Height, compress), size, compress);
+            Known[picture.Id] = (Dds.Around(picture.Width, picture.Height, compress), size, compress, Dds.Streams(picture.Width, picture.Height, compress));
         });
         return Known[picture.Id].Compressed;
     }
@@ -157,6 +157,41 @@ internal sealed class DecalTexture
         return loaded;
     }
 
+    /// <summary>See <see cref="Dds.Streams"/>.</summary>
+    public bool Streams => Known[_id].Streams;
+    /// <summary>Of its file.</summary>
+    public long FileBytes => Known[_id].Size;
+
+    private static readonly Dictionary<DecalTexture, (int Place, object Texture)> InRenderer = new();     // it keeps them, each in its place, until the game exits
+
+    /// <summary>Whether the renderer has more of a texture than its small copy. Null: not known. Its tables are only read. Client scene tick only.</summary>
+    /// <param name="sure">Those that are looked for when the renderer was not known to have them. The others count as not loaded then.</param>
+    public static Func<DecalTexture, bool>? AreLoaded(IEnumerable<DecalTexture> sure)
+    {
+        object? textures = Bind.Field(Bind.Type("Keen.VRage.Render12.Core.CoreSystems", out _), "ManagedTextures", out _)?.GetValue(null);
+        _all ??= Bind.Field(textures?.GetType(), "_textures", out _);
+        if (_all?.GetValue(textures) is not Array all)
+            return null;
+        if (sure.Any(t => Find(t) == null))
+        {
+            Dictionary<ResourceHandle, DecalTexture> ours = Registered.Values.ToDictionary(t => t.Handle);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all.GetValue(i) is not { } texture || texture.GetType().Name != "FileTexture")
+                    continue;
+                _handle ??= Bind.Field(texture.GetType(), "_resourceHandle", out _);
+                _loaded ??= Bind.Field(texture.GetType(), "_fullyLoadedTexture", out _);
+                if (_handle == null || _loaded == null)
+                    return null;
+                if (ours.TryGetValue((ResourceHandle)_handle.GetValue(texture)!, out DecalTexture? own))
+                    InRenderer[own] = (i, texture);
+            }
+        }
+        return t => Find(t) is { } texture && _loaded!.GetValue(texture) != null;
+
+        object? Find(DecalTexture t) => InRenderer.TryGetValue(t, out var at) && at.Place < all.Length && ReferenceEquals(all.GetValue(at.Place), at.Texture) ? at.Texture : null;
+    }
+
     private static FileHandleWritable File(string name) => FileSystem.Temp.GetFileHandleWritable($"{Folder}/{name}");
 
     /// <summary>Those of earlier runs. The folder holds nothing but this plugin's textures.</summary>
@@ -208,7 +243,12 @@ internal sealed class TexturePin : IDisposable
     public static int Count => Live.Count;
     public static IEnumerable<DecalTexture> Textures() => Live.SelectMany(p => p._textures);
 
-    public TexturePin(params DecalTexture[] textures)
+    public TexturePin(params DecalTexture[] textures) : this(ResourcePinType.IgnoreQuality, textures) { }
+
+    /// <summary>Only as sharp as the player's quality of textures allows.</summary>
+    public static TexturePin WithQuality(DecalTexture texture) => new(ResourcePinType.ObeyQuality, [texture]);
+
+    private TexturePin(ResourcePinType type, DecalTexture[] textures)
     {
         _textures = textures;
         Buffer<ResourceHandle<TextureAsset>> handles = default;     // the renderer disposes it
@@ -216,7 +256,7 @@ internal sealed class TexturePin : IDisposable
             handles.Add((ResourceHandle<TextureAsset>)texture.Handle);
         RenderEngineComponent.Instance.RenderOutputManager.OnResourcePinReport += OnReport;
         _pin = RenderEngineComponent.Instance.RenderContracts.CreateTextureResourcePin(
-            handles, ResourcePinType.IgnoreQuality, TextureResourcePinDimension.Texture2D, "SE2DecalStudio");
+            handles, type, TextureResourcePinDimension.Texture2D, "SE2DecalStudio");
         Live.Add(this);
     }
 
